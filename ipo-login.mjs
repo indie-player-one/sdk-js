@@ -1,0 +1,82 @@
+// Indie Player One • native ES module for browsers and Node 22+.
+export async function login({
+  clientId,
+  origin = "https://indieplayerone.com",
+  challenge,
+  signal,
+}) {
+  const host = new URL(origin);
+  if (
+    !clientId ||
+    typeof challenge !== "function" ||
+    (host.protocol !== "https:" &&
+      !["localhost", "127.0.0.1"].includes(host.hostname))
+  ) {
+    throw new Error("invalid_configuration");
+  }
+  const base = host.origin + "/oidc/";
+  async function request(path, fields, bearer) {
+    const timeout = AbortSignal.timeout(15000);
+    const res = await fetch(base + path, {
+      method: fields ? "POST" : "GET",
+      credentials: "omit",
+      redirect: "error",
+      body: fields ? new URLSearchParams(fields) : undefined,
+      headers: bearer ? { Authorization: "Bearer " + bearer } : {},
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+    const data = await res.json();
+    if (!res.ok && !data.error) throw new Error("http_error");
+    return data;
+  }
+  const device = await request("device/auth", {
+    client_id: clientId,
+    scope: "openid",
+  });
+  if (
+    !device.verification_uri_complete?.startsWith(base) ||
+    !device.user_code ||
+    !device.device_code
+  )
+    throw new Error(device.error || "invalid_response");
+  const until = Date.now() + device.expires_in * 1000;
+  let delay = Math.max(1, device.interval || 5) * 1000;
+  await challenge({
+    url: device.verification_uri_complete,
+    code: device.user_code,
+  });
+  while (Date.now() < until) {
+    signal?.throwIfAborted();
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        signal?.removeEventListener("abort", stop);
+        resolve();
+      }, delay);
+      function stop() {
+        clearTimeout(timer);
+        reject(signal.reason);
+      }
+      signal?.addEventListener("abort", stop, { once: true });
+    });
+    if (Date.now() >= until) break;
+    const token = await request("token", {
+      client_id: clientId,
+      device_code: device.device_code,
+      grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+    });
+    if (token.error === "authorization_pending") continue;
+    if (token.error === "slow_down") {
+      delay += 5000;
+      continue;
+    }
+    if (!token.access_token) throw new Error(token.error || "invalid_response");
+    const me = await request("me", null, token.access_token);
+    if (!me.sub) throw new Error(me.error || "invalid_response");
+    return {
+      playerId: me.sub,
+      accessToken: token.access_token,
+      expiresIn: token.expires_in,
+    };
+  }
+  throw new Error("expired_token");
+}

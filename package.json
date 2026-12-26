@@ -1,0 +1,7 @@
+{
+  "name": "@indie-player-one/login",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": "./ipo-login.mjs",
+  "private": true
+}
