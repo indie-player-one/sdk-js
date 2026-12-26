@@ -1,5 +1,10 @@
 # Indie Player One for JavaScript
 
+Use the eight-character game ID as the Prod client ID. Use the separate
+Dev client ID for testing. Keep both as strings to preserve leading zeroes.
+If you previously configured UUID client IDs, copy the new values from the
+dashboard and update your server's client ID checks as well.
+
 Download [ipo-login.mjs](https://github.com/indie-player-one/sdk-js/blob/main/ipo-login.mjs) using GitHub’s Download raw file button. Copy the module
 into your project. It has no dependencies and runs in modern browsers or
 Node.js 22+. The example below uses browser DOM APIs. The game stays open
@@ -85,3 +90,27 @@ It does not refresh tokens automatically or request access to cloud saves.
 4. For invalid_client, check the origin, client ID, environment and publication
    status. For network errors, test from the target device. On a phone,
    localhost refers to the phone itself.
+
+## Sync game statistics
+
+Use **Game data → Connect game data** in the developer dashboard to copy
+the integration prompt. Use the verified player ID from the server identity
+check above. The game server sends a complete JSON object (up to 128 KB)
+to `POST /api/v1/players/{playerId}/stats` with `Content-Type: application/json`
+and `Authorization: Bearer <game_server_key>`. Never ship this secret in
+the game. Dev and Prod share field definitions but store separate samples.
+
+Send the first snapshot after authenticated progress loads, then consider
+level completion, match results, checkpoints, manual saves or returning
+to the menu. Check for changes every five minutes during longer sessions.
+Skip unchanged data. Frequent autosaves, frames, ticks, damage, pickups and
+individual kills should only update local state. Coalesce changes into the
+latest pending snapshot. Allow one upload at a time per player and wait
+at least 60 seconds between attempts. The API rejects uploads less than
+30 seconds apart with HTTP 429. Honor Retry-After and back off on temporary
+failures. Never block local saves or replay another player's pending data.
+
+Use stable keys and scalar values such as `{"level":12,"coins":420}`.
+Do not send personal text, credentials or full saves. Configure detected
+fields in the dashboard. Enable history for trends and gains. Without it,
+only the latest value is kept as new snapshots arrive.
