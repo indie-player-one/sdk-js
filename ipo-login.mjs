@@ -109,3 +109,33 @@ export function createAnonymousId() {
     byte.toString(16).padStart(2, "0"),
   ).join("");
 }
+
+// Tournament only. Requires the current player’s IPO access token.
+export async function trophyBoard({
+  clientId, accessToken = "", includeGuests = false, origin = "https://indieplayerone.com", signal,
+}) {
+  const host = new URL(origin);
+  if (typeof includeGuests !== "boolean" || !/^[a-f0-9]{8}$/.test(clientId) ||
+      (host.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(host.hostname)))
+    throw new Error("invalid_configuration");
+  if (typeof accessToken !== "string" || !accessToken.trim()) throw new Error("login_required");
+  const timeout = AbortSignal.timeout(15000);
+  const response = await fetch(
+    host.origin + "/api/v1/player/" + clientId + "/leaderboards/trophies" +
+      (includeGuests ? "?includeGuests=true" : ""),
+    {
+      credentials: "omit", redirect: "error",
+      headers: { Authorization: "Bearer " + accessToken },
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    },
+  );
+  if (!response.ok) throw new Error("leaderboard_http_" + response.status);
+  const board = await response.json();
+  const entry = row => Number.isSafeInteger(row?.rank) && row.rank > 0 &&
+    Number.isSafeInteger(row.score) && row.score >= 0 && typeof row.name === "string";
+  if (!Array.isArray(board?.rows) || board.rows.length > 100 ||
+      !board.rows.every(row => entry(row) && row.rank <= 100) ||
+      !(board.own === null || entry(board.own)))
+    throw new Error("invalid_response");
+  return board;
+}
