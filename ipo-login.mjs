@@ -3,12 +3,14 @@ export async function login({
   clientId,
   origin = "https://indieplayerone.com",
   stats = false,
+  anonymousId,
   challenge,
   signal,
 }) {
   const host = new URL(origin);
   if (
     !clientId ||
+    (anonymousId != null && (!stats || !/^[a-f0-9]{64}$/.test(anonymousId))) ||
     typeof challenge !== "function" ||
     (host.protocol !== "https:" &&
       !["localhost", "127.0.0.1"].includes(host.hostname))
@@ -73,6 +75,22 @@ export async function login({
     if (!token.access_token) throw new Error(token.error || "invalid_response");
     const me = await request("me", null, token.access_token);
     if (!me.sub) throw new Error(me.error || "invalid_response");
+    if (anonymousId) {
+      const timeout = AbortSignal.timeout(15000);
+      const response = await fetch(host.origin + "/api/v1/stats/merge", {
+        method: "POST",
+        credentials: "omit",
+        redirect: "error",
+        headers: {
+          Authorization: "Bearer " + token.access_token,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ anonymousId }),
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      });
+      if (!response.ok || (await response.json()).ok !== true)
+        throw new Error("guest_merge_failed");
+    }
     return {
       playerId: me.sub,
       username: me.username ?? "",
@@ -83,4 +101,11 @@ export async function login({
     };
   }
   throw new Error("expired_token");
+}
+
+// Generate once per consenting guest installation and client ID.
+export function createAnonymousId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
 }

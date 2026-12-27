@@ -14,7 +14,7 @@ Add a sign-in button, status label, verification link and cancel button to
 the existing account menu. Set target="_blank" and rel="noopener noreferrer"
 on the link. Match the selectors below to your components. Copy both public
 client IDs and the IPO origin from the prompt. Set production to true only
-in the release configuration. Display the link and comparison code in game.
+in the release configuration. Show the sign-in link in the game.
 
 ```js
 import { login } from "./ipo-login.mjs";
@@ -33,11 +33,10 @@ start.onclick = async () => {
   try {
     const session = await login({
       clientId, origin: "https://indieplayerone.com", signal: controller.signal,
-      challenge({url, code}) {
+      challenge({url}) {
         link.href = url;
         link.textContent = "Confirm in browser";
         link.hidden = false;
-        status.textContent = "Compare this code: " + code;
       }
     });
     // session contains playerId, accessToken and expiresIn (seconds).
@@ -87,8 +86,8 @@ It does not refresh tokens automatically or request access to cloud saves.
 
 ## Test the integration
 
-1. Start a draft game with the Dev client ID. Compare the code in the browser
-   with the one in the game and approve with a player account. Sign in again
+1. Start a draft game with the Dev client ID. Check the game name and
+   approve with a player account. Sign in again
    and check that the player ID is stable. A new game's live player count
    should remain zero. Anyone with the Dev ID can test the draft.
 2. Cancel, deny access, disconnect the network and retry. A late response
@@ -138,3 +137,37 @@ Use stable keys and scalar values such as `{"level":12,"coins":420}`.
 Do not send personal text, credentials or full saves. Configure detected
 fields in the dashboard. Enable history for trends and gains. Without it,
 only the latest value is kept as new snapshots arrive.
+
+### Anonymous statistics for guests
+
+Ask for analytics consent before collecting guest activity. Generate a random
+ID once with `createAnonymousId()` and store it locally per installation and
+client ID. Never derive it from a device fingerprint or an account. Send
+`POST /api/v1/stats/anonymous` as JSON without cookies or authorization.
+Use your actual client ID and generated ID in place of the placeholders.
+
+```json
+{
+  "clientId": "<Dev or Prod client ID>",
+  "anonymousId": "<64 lowercase hexadecimal characters>",
+  "stats": { "game_version": "1.2", "level": 3, "active_seconds": 120 }
+}
+```
+
+Use the same snapshot limits and retry policy as signed-in statistics.
+Send an initial snapshot after progress loads. Keep the guest ID private.
+Explain that signing in moves guest history into the player's account and
+makes it visible like other signed-in statistics. With consent, pause guest
+uploads, finish any in-flight request and pass the saved ID to the SDK:
+
+`login({ clientId, origin, stats: true, anonymousId, challenge })`
+
+The SDK calls `POST /api/v1/stats/merge` with the player's access token
+and JSON `{ "anonymousId": "<saved guest ID>" }` before reporting success.
+The token determines the game, environment and destination account. A retry
+cannot duplicate or transfer history. After success, delete the local guest
+ID and queued guest uploads. Send the current signed-in snapshot. Never
+reuse a consumed ID (guest uploads return HTTP 409). After logout, generate
+a fresh ID for a new consenting guest. On a network failure retry only with
+the same account. On consent withdrawal stop guest uploads and clear the ID.
+Never switch to guest uploads because a token expired.
