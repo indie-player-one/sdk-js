@@ -84,6 +84,12 @@ Keep tokens in memory. Never log them or write them to save files. Clear the
 session on logout, expiry or HTTP 401. By default, the SDK requests only the openid scope.
 It does not refresh tokens automatically or request access to cloud saves.
 
+For [cloud saves](https://indieplayerone.com/features/cloud-saves), use a separate
+authorization code flow with PKCE, a registered redirect URI and the published
+game’s Prod client ID. Request `openid` and only the permissions you use
+(`saves:read` for loading and `saves:write` for saving). The Dev client
+does not grant these scopes. Keep a local copy until the server confirms the write.
+
 ## Test the integration
 
 1. Start a draft game with the Dev client ID. Check the game name and
