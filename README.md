@@ -82,7 +82,7 @@ both sessions and explicit consent before linking an existing account. Never
 merge by email address, display name or device ID.
 
 Keep tokens in memory. Never log them or write them to save files. Clear the
-session on logout, expiry or HTTP 401. The SDK requests only the openid scope.
+session on logout, expiry or HTTP 401. By default, the SDK requests only the openid scope.
 It does not refresh tokens automatically or request access to cloud saves.
 
 ## Test the integration
@@ -103,11 +103,26 @@ It does not refresh tokens automatically or request access to cloud saves.
 ## Sync game statistics
 
 Use **Game data → Connect game data** in the developer dashboard to copy
-the integration prompt. Use the verified player ID from the server identity
-check above. The game server sends a complete JSON object (up to 128 KB)
-to `POST /api/v1/players/{playerId}/stats` with `Content-Type: application/json`
-and `Authorization: Bearer <game_server_key>`. Never ship this secret in
-the game. Dev and Prod share field definitions but store separate samples.
+the integration prompt. Call `login({clientId, origin, challenge, stats: true})` and keep `accessToken`, `refreshToken` and `expiresIn` in the session service.
+
+Use the device scopes `openid stats:write offline_access` for direct sync.
+After approval, POST the complete JSON snapshot directly to `/api/v1/stats`
+with `Content-Type: application/json` and `Authorization: Bearer <access_token>`.
+IPO identifies the game, player and environment from the token. No separate
+game server, server key or player ID is required. Dev and Prod have separate
+samples. Client-reported values are unsuitable for anti-cheat decisions.
+
+Before expiry, send one form-encoded request to the same issuer’s `POST /oidc/token`
+with `grant_type=refresh_token`, `client_id` and `refresh_token`. Replace both
+credentials together, use the new `expires_in` in seconds and discard late
+responses after logout. Keep tokens in memory only. Never send a refresh
+token to the stats endpoint. Sign in again if renewal fails or access is revoked.
+
+Send a nonempty object under 128 KB with up to 256 finite numbers, booleans
+or short categorical strings, up to eight levels deep. Use lowercase snake_case
+keys and categories up to 64 characters (letters, digits, dot, colon, plus,
+hyphen or underscore, starting with a letter or digit). Omit arrays, saves,
+identifiers, secrets and personal text.
 
 Send the first snapshot after authenticated progress loads, then consider
 level completion, match results, checkpoints, manual saves or returning

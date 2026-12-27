@@ -2,6 +2,7 @@
 export async function login({
   clientId,
   origin = "https://indieplayerone.com",
+  stats = false,
   challenge,
   signal,
 }) {
@@ -31,7 +32,7 @@ export async function login({
   }
   const device = await request("device/auth", {
     client_id: clientId,
-    scope: "openid",
+    scope: stats ? "openid stats:write offline_access" : "openid",
   });
   if (
     !device.verification_uri_complete?.startsWith(base) ||
@@ -77,6 +78,7 @@ export async function login({
       username: me.username ?? "",
       displayName: me.displayName ?? "",
       accessToken: token.access_token,
+      refreshToken: token.refresh_token,
       expiresIn: token.expires_in,
     };
   }
