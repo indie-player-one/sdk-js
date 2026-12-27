@@ -74,6 +74,8 @@ export async function login({
     if (!me.sub) throw new Error(me.error || "invalid_response");
     return {
       playerId: me.sub,
+      username: me.username ?? "",
+      displayName: me.displayName ?? "",
       accessToken: token.access_token,
       expiresIn: token.expires_in,
     };

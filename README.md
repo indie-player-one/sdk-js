@@ -59,6 +59,15 @@ progress and other sign-in providers. If the game uses a Content Security
 Policy, add the IPO origin to connect-src. The SDK polls automatically and
 handles slow_down.
 
+## Choose the player name
+
+Read `session.username` and `session.displayName` after login.
+The game can show the unique username or the non-unique display name.
+Both can change. Use a localized fallback for older accounts where the SDK
+returns empty strings. The server identity response includes `username` and
+`displayName` when configured. Always use the verified player ID for account
+links, saves and permissions.
+
 ## Verify the player on your server
 
 For a local sign-in indicator, use the SDK result. For account linking,
