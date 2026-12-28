@@ -1,8 +1,11 @@
 // Indie Player One • native ES module for browsers and Node 22+.
+export const SDK_VERSION = "0.5.0";
+
 export async function login({
   clientId,
   origin = "https://indieplayerone.com",
   stats = false,
+  social = false,
   anonymousId,
   challenge,
   signal,
@@ -34,7 +37,7 @@ export async function login({
   }
   const device = await request("device/auth", {
     client_id: clientId,
-    scope: stats ? "openid stats:write offline_access" : "openid",
+    scope: (stats ? "openid stats:write offline_access" : "openid") + (social ? " friends:manage" : ""),
   });
   if (
     !device.verification_uri_complete?.startsWith(base) ||
@@ -103,6 +106,16 @@ export async function login({
   throw new Error("expired_token");
 }
 
+// Stamp a new stats snapshot once, before comparing or queuing it.
+export function withGameVersion(snapshot, gameVersion) {
+  const result = { ...snapshot, sdk_version: SDK_VERSION };
+  if (typeof gameVersion === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:+-]{0,63}$/.test(gameVersion))
+    result.game_version = gameVersion;
+  else
+    delete result.game_version;
+  return result;
+}
+
 // Generate once per consenting guest installation and client ID.
 export function createAnonymousId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>
@@ -138,4 +151,17 @@ export async function trophyBoard({
       !(board.own === null || entry(board.own)))
     throw new Error("invalid_response");
   return board;
+}
+
+export async function socialAction(accessToken, fields, origin = "https://indieplayerone.com") {
+  const host = new URL(origin);
+  if (!accessToken || !fields?.action || host.protocol !== "https:") throw new Error("invalid_configuration");
+  const response = await fetch(host.origin + "/api/v1/social", {
+    method: "POST", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(15000),
+    headers: { Authorization: "Bearer " + accessToken, "Content-Type": "application/json" },
+    body: JSON.stringify(fields),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "http_error");
+  return result;
 }

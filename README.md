@@ -139,10 +139,52 @@ at least 60 seconds between attempts. The API rejects uploads less than
 30 seconds apart with HTTP 429. Honor Retry-After and back off on temporary
 failures. Never block local saves or replay another player's pending data.
 
-Use stable keys and scalar values such as `{"level":12,"coins":420}`.
+Use stable keys and scalar values such as `{"game_version":"1.2.0","sdk_version":"0.5.0","level":12,"coins":420}`.
 Do not send personal text, credentials or full saves. Configure detected
 fields in the dashboard. Enable history for trends and gains. Without it,
 only the latest value is kept as new snapshots arrive.
+
+### Game and SDK versions in statistics
+
+Include the running game's release in `game_version` as a **string** on every
+new snapshot. Use the same value at the root of a signed-in snapshot and
+inside `stats` for a guest. Read it from the game's release configuration.
+SDK, engine and save-format versions are separate. Dev and Prod use separate
+client IDs, so keep the same version for the same release in both environments.
+
+For new games use `MAJOR.MINOR.PATCH`, for example `1.2.0`. Increment the patch
+for fixes, the minor for features and the major for incompatible changes.
+Use a stable prerelease label such as `1.3.0-beta.2` when needed. Preserve
+existing release labels consistently. Analytics compares exact strings, so
+`1.2`, `1.2.0` and `v1.2.0` create separate filters. Avoid per-session IDs,
+timestamps and platform suffixes. Keep `milestone_id` stable across releases.
+
+Pass the version supplied by your build process to the
+[JavaScript SDK](https://github.com/indie-player-one/sdk-js/blob/main/ipo-login.mjs).
+Use the version bundled with the running game, even if a newer build is available.
+
+```js
+import { withGameVersion } from "./ipo-login.mjs";
+
+export function captureStats(level, gameVersion) {
+  return withGameVersion({ level }, gameVersion);
+}
+```
+
+Always call the helper when creating a guest or signed-in snapshot, even
+when the game version is unavailable. It returns a shallow copy and always
+sets `sdk_version` from the bundled SDK's `SDK_VERSION` constant. Never
+hardcode this field in game code. Both version fields count toward the
+256-value limit. The helper replaces stale save data in
+`game_version` and omits the field if the release is missing or invalid.
+Use 1–64 ASCII letters, digits or `._:+-`, starting with a letter or digit.
+Check the release configuration before shipping. Missing versions appear
+as unknown. The helper does not upload data.
+
+Stamp the snapshot **before** change detection. A version change alone
+should trigger the next eligible sync. Freeze the payload when queuing it.
+Retry a queued snapshot with both original versions, even after an update.
+Test with two releases in Dev and verify both filters in Analytics.
 
 ### Anonymous statistics for guests
 
@@ -156,7 +198,7 @@ Use your actual client ID and generated ID in place of the placeholders.
 {
   "clientId": "<Dev or Prod client ID>",
   "anonymousId": "<64 lowercase hexadecimal characters>",
-  "stats": { "game_version": "1.2", "level": 3, "active_seconds": 120 }
+  "stats": { "game_version": "1.2.0", "sdk_version": "0.5.0", "level": 3, "active_seconds": 120 }
 }
 ```
 
@@ -208,3 +250,11 @@ endpoint. This includes unmerged guests in both the top 100 and the rank
 calculation. The default is `false` (linked accounts only).
 Only request and display the board after sign-in. Clear it on logout.
 `own.position` is the one-based list position, even when scores tie.
+
+## Native friends and game invitations
+
+Pass `social: true` to login and call `await socialAction(accessToken, { action: "list" })`. This requests `friends:manage` on a new sign-in. Ask for this permission only when providing account-wide social features. The response includes all confirmed friends by nickname, incoming requests, the invitation inbox and the global invitation preference (`enabled`, on by default). Keep these data in memory and clear them on sign-out. No game membership or global player ID is disclosed.
+
+For `request`, put an existing player's username or email address in `username`. IPO delivers the friend request internally. It never emails a recipient or saves a request for an unknown address. Do not log addresses. Show the same message for `friend_unavailable` whether the player cannot be found or has disabled invitations. If you offer sharing by email, let the player choose the recipient, edit the draft and send it in their own mail app.
+
+Use `accept` / `decline` with an incoming row's `id`. The invitation preference is read-only for games. Players manage it on the [IPO Friends page](https://player.indieplayerone.com/friends). Send `invite` with an available friend's `id` only on a deliberate tap. The token determines the game. Use `dismiss` with an inbox row's `id`. Every action returns the updated list.
