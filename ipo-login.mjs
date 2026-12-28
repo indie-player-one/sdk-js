@@ -1,5 +1,5 @@
 // Indie Player One • native ES module for browsers and Node 22+.
-export const SDK_VERSION = "0.5.0";
+export const SDK_VERSION = "0.6.0";
 
 export async function login({
   clientId,
@@ -164,4 +164,102 @@ export async function socialAction(accessToken, fields, origin = "https://indiep
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || "http_error");
   return result;
+}
+
+export const AUTOMATIC = "automatic", EVENTS_ONLY = "events_only", MANUAL = "manual";
+
+// One instance per signed-in player. A token provider supports credential rotation.
+export function createNotifications({
+  accessToken, origin, mode = AUTOMATIC, interval = 300,
+  received = () => {}, onError = console.error,
+  action = fields => socialAction(accessToken(), fields, origin),
+} = {}) {
+  const page = globalThis.document;
+  if (![AUTOMATIC, EVENTS_ONLY, MANUAL].includes(mode) ||
+      !Number.isFinite(interval) || interval < 0 || (mode === AUTOMATIC && !page))
+    throw new Error("invalid_configuration");
+  let stopped = false, timer, pending, panel;
+  const seen = new Set();
+  const cards = new Map();
+
+  async function markRead(ids) {
+    if (stopped || !ids.length) return;
+    await action({ action: "read", ids });
+    for (const id of ids) {
+      seen.add(id);
+      cards.get(id)?.remove();
+      cards.delete(id);
+    }
+  }
+
+  function show(item) {
+    if (!panel) {
+      panel = page.createElement("aside");
+      panel.setAttribute("aria-live", "polite");
+      panel.style.cssText = "position:fixed;inset:1rem 1rem auto auto;max-width:min(24rem,90vw);max-height:70vh;overflow:auto;z-index:2147483647";
+      page.body.append(panel);
+    }
+    const card = page.createElement("div");
+    card.style.cssText = "background:#192637;color:white;padding:1rem;margin-bottom:.5rem;overflow-wrap:anywhere";
+    const button = page.createElement("button");
+    button.textContent = "Mark as read";
+    button.onclick = async () => {
+      button.disabled = true;
+      try { await markRead([item.id]); }
+      catch (error) { button.disabled = false; onError(error); }
+    };
+    card.append(item.kind === "invite" ? item.nickname + " invited you to " + item.name : "Friend request from " + item.nickname,
+      page.createElement("br"), button);
+    panel.append(card);
+    cards.set(item.id, card);
+  }
+
+  function fetchInbox() {
+    if (stopped) return Promise.resolve([]);
+    if (pending) return pending;
+    pending = Promise.resolve().then(() => action({ action: "list" })).then(result => {
+      if (stopped) return [];
+      const items = result.notifications;
+      if (!Array.isArray(items)) throw new Error("invalid_response");
+      if (mode === MANUAL) return items;
+      const unread = new Set(items.filter(n => n.unread).map(n => n.id));
+      for (const id of seen) if (!unread.has(id)) {
+        seen.delete(id);
+        cards.get(id)?.remove();
+        cards.delete(id);
+      }
+      for (const item of items) {
+        if (stopped || !item.unread || seen.has(item.id)) continue;
+        seen.add(item.id);
+        if (mode === AUTOMATIC) show(item);
+        received(item);
+      }
+      return items;
+    }).finally(() => { pending = undefined; });
+    return pending;
+  }
+
+  function refresh() {
+    clearTimeout(timer);
+    if (stopped || page?.hidden) return;
+    fetchInbox().catch(onError).finally(() => {
+      clearTimeout(timer);
+      if (!stopped && interval && !page?.hidden) timer = setTimeout(refresh, interval * 1000);
+    });
+  }
+  if (mode !== MANUAL) {
+    page?.addEventListener("visibilitychange", refresh);
+    refresh();
+  }
+  return {
+    fetch: fetchInbox, markRead,
+    stop() {
+      stopped = true;
+      clearTimeout(timer);
+      page?.removeEventListener("visibilitychange", refresh);
+      panel?.remove();
+      cards.clear();
+      seen.clear();
+    },
+  };
 }

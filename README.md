@@ -139,7 +139,7 @@ at least 60 seconds between attempts. The API rejects uploads less than
 30 seconds apart with HTTP 429. Honor Retry-After and back off on temporary
 failures. Never block local saves or replay another player's pending data.
 
-Use stable keys and scalar values such as `{"game_version":"1.2.0","sdk_version":"0.5.0","level":12,"coins":420}`.
+Use stable keys and scalar values such as `{"game_version":"1.2.0","sdk_version":"0.6.0","level":12,"coins":420}`.
 Do not send personal text, credentials or full saves. Configure detected
 fields in the dashboard. Enable history for trends and gains. Without it,
 only the latest value is kept as new snapshots arrive.
@@ -198,7 +198,7 @@ Use your actual client ID and generated ID in place of the placeholders.
 {
   "clientId": "<Dev or Prod client ID>",
   "anonymousId": "<64 lowercase hexadecimal characters>",
-  "stats": { "game_version": "1.2.0", "sdk_version": "0.5.0", "level": 3, "active_seconds": 120 }
+  "stats": { "game_version": "1.2.0", "sdk_version": "0.6.0", "level": 3, "active_seconds": 120 }
 }
 ```
 
@@ -258,3 +258,42 @@ Pass `social: true` to login and call `await socialAction(accessToken, { action:
 For `request`, put an existing player's username or email address in `username`. IPO delivers the friend request internally. It never emails a recipient or saves a request for an unknown address. Do not log addresses. Show the same message for `friend_unavailable` whether the player cannot be found or has disabled invitations. If you offer sharing by email, let the player choose the recipient, edit the draft and send it in their own mail app.
 
 Use `accept` / `decline` with an incoming row's `id`. The invitation preference is read-only for games. Players manage it on the [IPO Friends page](https://player.indieplayerone.com/friends). Send `invite` with an available friend's `id` only on a deliberate tap. The token determines the game. Use `dismiss` with an inbox row's `id`. Every action returns the updated list.
+
+## Notifications
+
+Use [ipo-login.mjs](https://github.com/indie-player-one/sdk-js/blob/main/ipo-login.mjs) after sign-in.
+
+```js
+import { createNotifications, EVENTS_ONLY } from "./ipo-login.mjs";
+
+const feed = createNotifications({
+  accessToken: () => currentAccessToken,
+  mode: EVENTS_ONLY,
+  interval: 300,
+  received: item => showInGame(item, () => feed.markRead([item.id])),
+  onError: error => showStatus(error.message)
+});
+// For automatic UI, omit mode and received.
+// In manual mode use const items = await feed.fetch();
+// On logout call feed.stop().
+```
+
+Use one feed per signed-in player. Request `friends:manage` at login as shown above. Stop the feed on logout or account change. Keep the token provider current when renewing credentials.
+
+- `AUTOMATIC` shows built-in English notices with a mark-as-read button. JavaScript requires a browser document.
+- `EVENTS_ONLY` polls and emits each unseen unread item once per feed. Render your own UI and acknowledge only what the player saw.
+- `MANUAL` never polls, emits item events or renders UI. Call `fetch()` when needed. It returns read and unread items.
+
+Polling starts on activation, repeats every 300 seconds by default and refreshes on foreground return. An interval of zero disables periodic refresh. For total control use manual mode. Each notification contains `id`, `kind` (`invite` or `friend`), `nickname` and `unread`. Invitations also include the game `name` and `target` (true for the current game). Keep cross-game notifications in-game only. Never generate OS push messages from the shared inbox.
+
+The read action accepts 1–100 IDs at a time. It updates the shared inbox without accepting a friend request or dismissing an invitation. Players can still act on read items.
+
+### Optional backend delivery
+
+Owners and admins can open **Manage game → Webhook** and save a public HTTPS endpoint (port 443, IPv4, no query or redirect). Each save rotates the signing key. Store it on your server. Only a new production invitation to this game with an existing valid recipient connection can trigger a POST. Friend requests, sandbox accounts and invitations to other games never trigger it.
+
+Verify `X-IPO-Signature` as lowercase hex HMAC-SHA256 of the raw request body using the displayed key as UTF-8. Use a constant-time comparison. Check the game ID and timestamp (Unix seconds), deduplicate by invitation ID and return 2xx after accepting the event. Delivery retries at two-minute intervals for up to five attempts while the invitation remains eligible. The recipient `sub` is the game-specific player ID. Your own backend controls device registration, permissions, push credentials and delivery.
+
+```json
+{"type":"game.invited","id":"invitation-uuid","game":"a1b2c3d4","sub":"connection-uuid","timestamp":1798761600}
+```
