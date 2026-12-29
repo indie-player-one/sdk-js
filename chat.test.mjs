@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chatSnippets, friendMessages, sendSnippet } from "./ipo-login.mjs";
+import { requestFriend, chatSnippets, friendMessages, sendSnippet } from "./ipo-login.mjs";
 
 test("quick replies keep the same ID in every locale", async t => {
   assert.equal(chatSnippets("de-DE")[3], "Lust auf Koop?");
@@ -21,4 +21,16 @@ test("quick replies keep the same ID in every locale", async t => {
     { action: "messages", id: "friend" },
     { action: "send", id: "friend", text: 0 },
   ]);
+});
+
+test("friend requests accept usernames and email addresses", async t => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    calls.push(JSON.parse(options.body));
+    return Response.json({ people: [] });
+  });
+  for (const contact of ["@Player", "player@example.test"]) {
+    await requestFriend("token", " " + contact + " ");
+    assert.deepEqual(calls.at(-1), { action: "request", username: contact });
+  }
 });

@@ -177,6 +177,11 @@ export function chatSnippets(locale = "en") {
   return snippets[locale.slice(0, 2).toLowerCase()] ?? snippets.en;
 }
 
+// Email requests may send an invitation. Call only on explicit submission.
+export function requestFriend(accessToken, contact, origin) {
+  return socialAction(accessToken, { action: "request", username: contact.trim() }, origin);
+}
+
 export function friendMessages(accessToken, id, origin) {
   return socialAction(accessToken, { action: "messages", id }, origin);
 }
