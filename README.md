@@ -139,7 +139,7 @@ at least 60 seconds between attempts. The API rejects uploads less than
 30 seconds apart with HTTP 429. Honor Retry-After and back off on temporary
 failures. Never block local saves or replay another player's pending data.
 
-Use stable keys and scalar values such as `{"game_version":"1.2.0","sdk_version":"0.6.0","level":12,"coins":420}`.
+Use stable keys and scalar values such as `{"game_version":"1.2.0","sdk_version":"0.7.0","level":12,"coins":420}`.
 Do not send personal text, credentials or full saves. Configure detected
 fields in the dashboard. Enable history for trends and gains. Without it,
 only the latest value is kept as new snapshots arrive.
@@ -198,7 +198,7 @@ Use your actual client ID and generated ID in place of the placeholders.
 {
   "clientId": "<Dev or Prod client ID>",
   "anonymousId": "<64 lowercase hexadecimal characters>",
-  "stats": { "game_version": "1.2.0", "sdk_version": "0.6.0", "level": 3, "active_seconds": 120 }
+  "stats": { "game_version": "1.2.0", "sdk_version": "0.7.0", "level": 3, "active_seconds": 120 }
 }
 ```
 
@@ -257,7 +257,31 @@ Pass `social: true` to login and call `await socialAction(accessToken, { action:
 
 For `request`, put an existing player's username or email address in `username`. IPO delivers the friend request internally. It never emails a recipient or saves a request for an unknown address. Do not log addresses. Show the same message for `friend_unavailable` whether the player cannot be found or has disabled invitations. If you offer sharing by email, let the player choose the recipient, edit the draft and send it in their own mail app.
 
-Use `accept` / `decline` with an incoming row's `id`. The invitation preference is read-only for games. Players manage it on the [IPO Friends page](https://player.indieplayerone.com/friends). Send `invite` with an available friend's `id` only on a deliberate tap. The token determines the game. Use `dismiss` with an inbox row's `id`. Every action returns the updated list.
+Use `accept` / `decline` with an incoming row's `id`. The invitation preference is read-only for games. Players manage it on the [IPO Friends page](https://player.indieplayerone.com/friends). Send `invite` with an available friend's `id` only on a deliberate tap. The token determines the game. Use `dismiss` with an inbox row's `id`. These actions return the updated list.
+
+## Friend chat
+
+Use [ipo-login.mjs](https://github.com/indie-player-one/sdk-js/blob/main/ipo-login.mjs) with `friends:manage`. When `list` returns `canChat: true`, use the friendship `id` from `people`. Offer six buttons in two rows of three for confirmed friends with status `available` or `sent`. Keep their order across languages. Only the integer index (0–5) is sent. The SDK includes English, German and Spanish labels with English fallback.
+
+```js
+import { chatSnippets, friendMessages, sendSnippet } from "./ipo-login.mjs";
+
+const labels = chatSnippets(navigator.language);
+const { messages } = await friendMessages(accessToken, friend.id);
+for (const message of messages) {
+  showBubble(message.mine, labels[message.text], new Date(message.at));
+}
+
+// Call only when the player taps a quick reply.
+async function onReply(index) {
+  const result = await sendSnippet(accessToken, friend.id, index);
+  replaceHistory(result.messages);
+}
+```
+
+Both `messages` and `send` return the full last seven days in chronological order for this game and environment. Render your own bubbles on the right, incoming ones on the left. Times are Unix milliseconds. Replace the history on success and scroll to the latest message. Allow two seconds between sends to the same friend. Each player can send up to 20 replies per minute across conversations. Handle `chat_cooldown` and `chat_rate_limit` without retrying automatically.
+
+While active, refresh `list` every seven seconds in the lobby or three seconds in gameplay. A friend's optional `chatUnread` is the latest unread timestamp. Show a badge or refresh the open chat when it appears. Fetching `messages` marks incoming messages read, including when you fetch them for a gameplay preview. Keep previews in memory, skip your own messages and discard them on opening the conversation or signing out. Chat is separate from invitation notifications.
 
 ## Notifications
 

@@ -1,5 +1,5 @@
 // Indie Player One • native ES module for browsers and Node 22+.
-export const SDK_VERSION = "0.6.0";
+export const SDK_VERSION = "0.7.0";
 
 export async function login({
   clientId,
@@ -164,6 +164,26 @@ export async function socialAction(accessToken, fields, origin = "https://indiep
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || "http_error");
   return result;
+}
+
+// Snippet IDs are stable across languages and releases.
+const snippets = {
+  en: Object.freeze(["Ready!", "Later", "Let’s go!", "Want to play co-op?", "In 5 minutes!", "Well played!"]),
+  de: Object.freeze(["Bin bereit!", "Später", "Los geht’s!", "Lust auf Koop?", "In 5 Minuten!", "Gut gespielt!"]),
+  es: Object.freeze(["¡Listo!", "Más tarde", "¡Vamos!", "¿Jugamos en equipo?", "¡En 5 minutos!", "¡Bien jugado!"]),
+};
+
+export function chatSnippets(locale = "en") {
+  return snippets[locale.slice(0, 2).toLowerCase()] ?? snippets.en;
+}
+
+export function friendMessages(accessToken, id, origin) {
+  return socialAction(accessToken, { action: "messages", id }, origin);
+}
+
+export async function sendSnippet(accessToken, id, text, origin) {
+  if (!Number.isInteger(text) || text < 0 || text >= snippets.en.length) throw new Error("invalid_snippet");
+  return socialAction(accessToken, { action: "send", id, text }, origin);
 }
 
 export const AUTOMATIC = "automatic", EVENTS_ONLY = "events_only", MANUAL = "manual";
