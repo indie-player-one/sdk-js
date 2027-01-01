@@ -220,6 +220,16 @@ a fresh ID for a new consenting guest. On a network failure retry only with
 the same account. On consent withdrawal stop guest uploads and clear the ID.
 Never switch to guest uploads because a token expired.
 
+## Shared leaderboards
+
+Enable ranking and **Share leaderboard via API** for a numeric field. After sign-in,
+use the [SDK](https://github.com/indie-player-one/sdk-js/blob/main/ipo-login.mjs) with the exact field path,
+including dots for nested values. For example, call `await leaderboard({ clientId, metric: "total_stars", accessToken })`.
+Use the player's `openid` access token for the selected environment. Never ship a game key.
+The dashboard controls sort order. Render `rows` in order, highlight `mine` and show
+`own` when present, even outside the top 100. Clear results on logout and account changes.
+Only linked scores count by default. The optional guest flag adds unmerged guest scores.
+
 ## Dust Punk Tournament trophy leaderboard
 
 Import [trophyBoard](https://github.com/indie-player-one/sdk-js/blob/main/ipo-login.mjs).

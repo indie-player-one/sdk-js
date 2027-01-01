@@ -123,18 +123,23 @@ export function createAnonymousId() {
   ).join("");
 }
 
-// Tournament only. Requires the current player’s IPO access token.
-export async function trophyBoard({
-  clientId, accessToken = "", includeGuests = false, origin = "https://indieplayerone.com", signal,
+export function trophyBoard(options) {
+  return leaderboard({ ...options, metric: "trophies" });
+}
+
+// Requires the current player’s IPO access token for this client.
+export async function leaderboard({
+  metric, clientId, accessToken = "", includeGuests = false, origin = "https://indieplayerone.com", signal,
 }) {
   const host = new URL(origin);
-  if (typeof includeGuests !== "boolean" || !/^[a-f0-9]{8}$/.test(clientId) ||
+  if (typeof metric !== "string" || metric.length > 100 || !/^[\w-]+(\.[\w-]+)*$/.test(metric) ||
+      typeof includeGuests !== "boolean" || !/^[a-f0-9]{8}$/.test(clientId) ||
       (host.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(host.hostname)))
     throw new Error("invalid_configuration");
   if (typeof accessToken !== "string" || !accessToken.trim()) throw new Error("login_required");
   const timeout = AbortSignal.timeout(15000);
   const response = await fetch(
-    host.origin + "/api/v1/player/" + clientId + "/leaderboards/trophies" +
+    host.origin + "/api/v1/player/" + clientId + "/leaderboards/" + metric +
       (includeGuests ? "?includeGuests=true" : ""),
     {
       credentials: "omit", redirect: "error",
@@ -145,7 +150,7 @@ export async function trophyBoard({
   if (!response.ok) throw new Error("leaderboard_http_" + response.status);
   const board = await response.json();
   const entry = row => Number.isSafeInteger(row?.rank) && row.rank > 0 &&
-    Number.isSafeInteger(row.score) && row.score >= 0 && typeof row.name === "string";
+    Number.isFinite(row.score) && typeof row.name === "string";
   if (!Array.isArray(board?.rows) || board.rows.length > 100 ||
       !board.rows.every(row => entry(row) && row.rank <= 100) ||
       !(board.own === null || entry(board.own)))
